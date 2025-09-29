@@ -1,0 +1,156 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id          String   @id @default(cuid())
+  name        String
+  email       String   @unique
+  status      String   @default("ACTIVE")
+  settings    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  users            User[]
+  whatsappAccounts WhatsappAccount[]
+  conversations    Conversation[]
+  messages         Message[]
+  campaigns        Campaign[]
+
+  @@map("tenants")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         String    @default("AGENT")
+  permissions  String[]  @default([])
+  isActive     Boolean   @default(true)
+  lastLogin    DateTime?
+  loginAttempts Int?     @default(0)
+  lockoutUntil DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  // Tenant relationship
+  tenantId String?
+  tenant   Tenant? @relation(fields: [tenantId], references: [id])
+
+  // Relations
+  sentMessages        Message[]      @relation("MessageSentBy")
+  assignedConversations Conversation[] @relation("ConversationAssignedTo")
+
+  @@map("users")
+}
+
+model WhatsappAccount {
+  id                String   @id @default(cuid())
+  businessName      String
+  phoneNumberId     String   @unique
+  businessAccountId String
+  accessToken       String
+  webhookUrl        String?
+  status            String   @default("PENDING")
+  verifiedName      String?
+  displayPhoneNumber String?
+  qualityRating     String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  // Tenant relationship
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+
+  // Relations
+  conversations Conversation[]
+  campaigns     Campaign[]
+
+  @@map("whatsapp_accounts")
+}
+
+model Conversation {
+  id            String    @id @default(cuid())
+  customerPhone String
+  customerName  String?
+  status        String    @default("OPEN")
+  lastMessageAt DateTime  @default(now())
+  unreadCount   Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Tenant relationship
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+
+  // WhatsApp Account relationship
+  whatsappAccountId String
+  whatsappAccount   WhatsappAccount @relation(fields: [whatsappAccountId], references: [id])
+
+  // User assignment relationship
+  assignedToId String?
+  assignedTo   User?   @relation("ConversationAssignedTo", fields: [assignedToId], references: [id])
+
+  // Relations
+  messages Message[]
+
+  @@map("conversations")
+}
+
+model Message {
+  id                 String   @id @default(cuid())
+  whatsappMessageId  String?  @unique
+  direction          String   // INBOUND, OUTBOUND
+  messageType        String   @default("TEXT")
+  content            Json
+  status             String   @default("PENDING")
+  timestamp          DateTime @default(now())
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  // Tenant relationship
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+
+  // Conversation relationship
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id])
+
+  // User relationship (for outbound messages)
+  sentById String?
+  sentBy   User?   @relation("MessageSentBy", fields: [sentById], references: [id])
+
+  @@map("messages")
+}
+
+model Campaign {
+  id          String    @id @default(cuid())
+  name        String
+  description String?
+  status      String    @default("DRAFT")
+  messageType String    @default("TEXT")
+  content     Json
+  scheduledAt DateTime?
+  sentAt      DateTime?
+  totalSent   Int       @default(0)
+  totalFailed Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Tenant relationship
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+
+  // WhatsApp Account relationship
+  whatsappAccountId String
+  whatsappAccount   WhatsappAccount @relation(fields: [whatsappAccountId], references: [id])
+
+  @@map("campaigns")
+}
